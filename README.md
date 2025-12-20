@@ -4,6 +4,9 @@
 
 本仓库针对蔚蓝智能科技（weilan）的 AlphaDog Dev 开发者版本，并集成了 SO-101 机械臂。仓库旨在解决在 **Orange Pi AI Pro(20T) 香橙派** 运行 **openEuler Embedded 24.03** 系统上，使用 ROS 2 Humble 环境进行统一控制的需求。
 
+![侧视图](./doc/pictures/side_view.jpeg "LeDog")
+![顶视图](./doc/pictures/top_view.jpeg "LeDog")
+
 核心解决方案是利用 `ros1_bridge`，将机器狗自带的、闭源的 ROS 1 环境与本地的 ROS 2 Humble 环境无缝打通。这使得开发者可以使用最新的 ROS 2 工具链（joystick）同时驱动 ROS 1 的机器狗底盘和 ROS 2 的 SO-101 机械臂（如 MoveIt 2），完成遥操作采集数据。
 
 > ⚠️ **警告**：本系统环境为 openEuler Embedded (BusyBox)，**严禁执行 `dnf update`**，否则可能导致系统核心损坏。
