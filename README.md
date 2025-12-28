@@ -1,203 +1,218 @@
-# LeDog: 基于openEuler Embedded 2403的蔚蓝AlphaDog Dev + So101arm融合控制
+# LeDog: Weilan AlphaDog Dev + SO-101 Arm Fusion Control on openEuler Embedded 2403
 
-## 1. 总览
+<div align="center">
 
-本仓库针对蔚蓝智能科技（weilan）的 AlphaDog Dev 开发者版本，并集成了 SO-101 机械臂。仓库旨在解决在 **Orange Pi AI Pro(20T) 香橙派** 运行 **openEuler Embedded 24.03** 系统上，使用 ROS 2 Humble 环境进行统一控制的需求。
+[**English**](./README.md) | [**中文**](./README.zh-CN.md)
 
-![侧视图](./doc/pictures/side_view.jpeg "LeDog")
-![顶视图](./doc/pictures/top_view.jpeg "LeDog")
+</div>
 
-核心解决方案是利用 `ros1_bridge`，将机器狗自带的、闭源的 ROS 1 环境与本地的 ROS 2 Humble 环境无缝打通。这使得开发者可以使用最新的 ROS 2 工具链（joystick）同时驱动 ROS 1 的机器狗底盘和 ROS 2 的 SO-101 机械臂（如 MoveIt 2），完成遥操作采集数据。
+## 1. Overview
 
-> ⚠️ **警告**：本系统环境为 openEuler Embedded (BusyBox)，**严禁执行 `dnf update`**，否则可能导致系统核心损坏。
+This repository is designed for the **Weilan AlphaDog Dev** developer version, integrated with the **SO-101 Robotic Arm**. It aims to provide a unified control solution using **ROS 2 Humble** on the **Orange Pi AI Pro (20T)** running **openEuler Embedded 24.03**.
 
-## 2. 仓库结构
+![Side View](./doc/pictures/side_view.jpeg "LeDog")
+![Top View](./doc/pictures/top_view.jpeg "LeDog")
 
-本仓库采用“一体式”结构，将 ROS 1 和 ROS 2 的相关工作区都包含在一个统一的 Git 仓库中进行管理。
+The core solution utilizes `ros1_bridge` to seamlessly bridge the robot dog's built-in, closed-source ROS 1 environment with the local ROS 2 Humble environment. This allows developers to use the latest ROS 2 toolchains (such as joystick control and MoveIt 2) to drive both the ROS 1 chassis and the ROS 2 SO-101 arm simultaneously, facilitating teleoperation for data collection.
 
-```
+> ⚠️ **WARNING**: This system runs on openEuler Embedded (BusyBox). **DO NOT execute `dnf update`**. Doing so may corrupt the system core.
+
+## 2. Repository Structure
+
+This repository uses a "Monolithic" structure, managing both ROS 1 and ROS 2 workspaces within a single Git repository.
+
+```text
 alphadog_ros_ctl/  
-├── doc/ # 详细的教程与说明文档
-│   └── openEuler_Embedded_ROS1_Bridge_Install_Guide.md # 核心安装指南
-├── README.md                        # 当前文件
-├── ros1_ws/                         # ROS 1 Catkin 工作区
-│   └── dog_msgs_ws/                 # 存放与机器狗通信所需的【原始】ROS 1 消息/服务/动作包
+├── doc/                                     # Tutorials and documentation
+│   └── openEuler_Embedded_ROS1_Bridge_Install_Guide.md # Core Installation Guide
+├── README.md                                # This file
+├── ros1_ws/                                 # ROS 1 Catkin Workspace
+│   └── dog_msgs_ws/                         # Contains [ORIGINAL] ROS 1 messages/services/actions for the dog
 │       └── src/
 │           ├── agent_msgs
 │           └── ros_alphadog
-└── ros2_ws/                         # ROS 2 Colcon 工作区 (Humble)
+└── ros2_ws/                                 # ROS 2 Colcon Workspace (Humble)
     └── src/  
-        ├── bridge_mapping/          # 为 bridge 提供手动映射规则
-        ├── dog_msg_ws/              # 存放从 ROS 1 迁移并适配了 ROS 2 规范的【修改版】消息包
+        ├── bridge_mapping/                  # Manual mapping rules for the bridge
+        ├── dog_msg_ws/                      # [MODIFIED] Message packages migrated from ROS 1 and adapted for ROS 2
         │   ├── agent_msgs
         │   ├── ros_alphadog
         │   └── x_rosbridge_msgs
-        ├── joystick_alphadog_with_so101_servo/   # 统一的机器狗+机械臂手柄控制节点
-        ├── lerobot_controller/      # SO-101 机械臂ros2 control控制器
-        ├── lerobot_description/     # SO-101 机械臂 URDF 和仿真模型
-        ├── lerobot_moveit/          # SO-101 机械臂 MoveIt 2 配置
-        ├── ros1_bridge/             # 支持 Action 桥接的增强版 ros1_bridge
-        ├── pymoveit2/               # Python MoveIt2 接口 (Submodule)
-        └── so101_hw_interface/      # SO-101 机械臂硬件接口 (ros2_control)
+        ├── joystick_alphadog_with_so101_servo/    # Unified joystick control node for Dog + Arm
+        ├── lerobot_controller/              # SO-101 Arm ros2_control controller
+        ├── lerobot_description/             # SO-101 Arm URDF and simulation models
+        ├── lerobot_moveit/                  # SO-101 Arm MoveIt 2 configuration
+        ├── ros1_bridge/                     # Enhanced ros1_bridge with Action support
+        ├── pymoveit2/                       # Python MoveIt2 Interface (Submodule)
+        └── so101_hw_interface/              # SO-101 Arm Hardware Interface (ros2_control)
+
 ```
 
-## 3. 核心挑战与解决方案
+## 3. Core Challenges & Solutions
 
-在 openEuler Embedded 24.03 上部署此混合环境解决了以下核心挑战：
+Deploying this hybrid environment on openEuler Embedded 24.03 addressed the following key challenges:
 
-1. **ROS 1 & ROS 2 共存**: 利用 openEuler 提供的 ROS SIG 测试源，通过 DNF 直接安装了 ARM 架构的 ROS 1 Noetic 和 ROS 2 Humble，无需在板端进行耗时的源码编译。
+1. **ROS 1 & ROS 2 Coexistence**: Leveraged the ROS SIG test sources provided by openEuler to install ARM-based ROS 1 Noetic and ROS 2 Humble directly via DNF, eliminating the need for time-consuming source compilation on the board.
+2. **Embedded Environment Library Fixes**:
+* **Boost Symlink Missing**: Fixed issues where the compiler could not find Boost libraries due to missing unversioned `.so` symlinks.
+* **Header Files Missing**: Resolved "Ghost Package" issues in DNF (e.g., `yaml-cpp-devel`) to ensure complete compilation headers.
 
-2. **嵌入式环境库缺失修复**:
 
-   * **Boost 库软链接丢失**: 修复了系统缺少无版本号 `.so` 链接导致编译器找不到 Boost 库的问题。
+3. **Permissions & Paths**: Fixed permission issues in `/usr/local/lib64`, allowing non-root users to read dependency libraries correctly.
+4. **ros1_bridge Adaptation**:
+* **Package Name Mapping**: Used `bridge_mapping` to handle the non-standard naming of `ros_alphadog`.
+* **Network Resolution**: Configured `/etc/hosts` to resolve the robot dog's hostname `sport`.
 
-   * **开发包头文件缺失**: 解决了 DNF 包管理中的“幽灵包”问题（如 `yaml-cpp-devel`），确保编译头文件完整。
 
-3. **权限与路径问题**: 修正了 `/usr/local/lib64` 的权限问题，使得非 Root 用户也能正常读取依赖库。
 
-4. **ros1_bridge 适配**:
+## 4. Quick Start Guide
 
-   * **包名映射**: 通过 `bridge_mapping` 解决 `ros_alphadog` 非标准命名问题。
+### Step 0: System Environment Preparation
 
-   * **网络解析**: 需配置 `/etc/hosts` 解决机器狗主机名 `sport` 无法解析的问题。
+Before compiling the code in this repository, you **MUST** complete the basic environment setup following the instructions in `doc/openEuler_Embedded_ROS1_Bridge_Install_Guide.md`.
 
-## 4. 快速上手指南
+This guide includes critical operations. **Failure to follow them will result in compilation errors**:
 
-### 步骤 0: 系统环境准备
+1. Configure DNF sources for ROS 1 Noetic and ROS 2 Humble and install base packages.
+2. Execute `dnf reinstall` to fix development packages like `tinyxml2`, `yaml-cpp`, and `boost`.
+3. Manually create symbolic links for Boost libraries.
+4. Modify permissions for the `/usr/local/lib64` directory.
 
-在开始编译本仓库代码之前，**必须**先按照 `doc/openEuler_Embedded_ROS1_Bridge_Install_Guide.md` 完成基础环境的搭建。
-
-该指南包含了以下关键操作，**如果不做，后续编译必挂**：
-
-1. 配置 ROS 1 Noetic 和 ROS 2 Humble 的 DNF 源并安装基础包。
-
-2. 执行 `dnf reinstall` 修复 `tinyxml2`, `yaml-cpp`, `boost` 等开发包。
-
-3. 手动创建 Boost 库的软链接。
-
-4. 修改 `/usr/local/lib64` 目录权限。
-
-### 步骤 1: 克隆与初始化
+### Step 1: Clone & Initialize
 
 ```bash
-git clone https://gitee.com/openeuler/ledog_ros2.git ledog_ros2
+git clone [https://gitee.com/openeuler/ledog_ros2.git](https://gitee.com/openeuler/ledog_ros2.git) ledog_ros2
 cd ledog_ros2
 
-# 初始化并拉取 Git Submodules (包含 ros1_bridge, pymoveit2 和 topic_based_ros2_control)
+# Initialize and pull Git Submodules (includes ros1_bridge, pymoveit2, and topic_based_ros2_control)
 git submodule update --init --recursive
 
-# 安装 python pkg 依赖
+# Install python pkg dependencies
 pip install feetech-servo-sdk deepdiff tqdm
+
 ```
 
-#### **步骤 2: 编译 ROS 1 工作区**
+### Step 2: Compile ROS 1 Workspace
 
-这一步是为了确保你的 ROS 1 环境包含了与机器狗兼容的、原始的自定义消息。
+This step ensures your ROS 1 environment contains the original custom messages compatible with the robot dog.
 
 ```shell
-# 1. Source 系统 ROS 1 环境
+# 1. Source System ROS 1 Environment
 source /opt/ros/noetic/setup.bash
 
-# 2. 编译
+# 2. Compile
 cd ros1_ws/dog_msgs_ws
 catkin_make
-```
-#### **步骤 3: 编译 ROS 2 工作区（不含 Bridge）**
 
-编译所有的 ROS 2 节点、机械臂相关包、消息以及 pymoveit2。
+```
+
+### Step 3: Compile ROS 2 Workspace (Excluding Bridge)
+
+Compile all ROS 2 nodes, arm-related packages, messages, and pymoveit2.
 
 ```shell
-# 打开一个全新的终端
-# 1. Source 系统 ROS 2 环境
+# Open a NEW terminal
+# 1. Source System ROS 2 Environment
 source /opt/ros/humble/setup.bash
 
-# 2. 编译 (跳过 bridge，ros1_bridge 需要在加载双环境后最后单独编译)
+# 2. Compile (Skip bridge; ros1_bridge must be compiled last with both environments loaded)
 cd ros2_ws
 colcon build --symlink-install --packages-skip ros1_bridge
+
 ```
 
-#### **步骤 4: 编译 `ros1_bridge`**
+### Step 4: Compile `ros1_bridge`
 
-这是最关键的一步，编译网桥本身。**必须在配置正确的“混合环境”中进行**。
+This is the most critical step. **It must be performed in a correctly configured "Hybrid Environment"**.
 
-1. **打开一个全新的终端**。  
-2. **严格按顺序 source 环境**:
+1. **Open a NEW terminal**.
+2. **Source the environments in strict order**:
 
 ```shell
-# 1. Source 你的 ROS 1 工作区
+# 1. Source your ROS 1 workspace
 source <path-to-your-repo>/ros1_ws/dog_msgs_ws/devel/setup.zsh
 
-# 2. Source 你的 ROS 2 工作区
+# 2. Source your ROS 2 workspace
 source <path-to-your-repo>/ros2_ws/install/setup.zsh
+
 ```
 
-3. **运行编译**:  
+3. **Run Compilation**:
 
 ```shell
 cd <path-to-your-repo>/ros2_ws
 colcon build --packages-select ros1_bridge --cmake-force-configure --cmake-args -DBUILD_TESTING=OFF
+
 ```
 
-## 5. 运行与验证
+## 5. Run & Verify
 
-* 在机器狗上，驱动节点会自动运行。
-* 你可以在 PC 或 OPi 上运行 `roscore`（如果需要），PC和OPi通过网络WiFi或网线连接机器狗。也可以通过 `rostopic list` 验证与机器狗的 ROS 1 网络已联通。
+* The driver nodes run automatically on the robot dog.
+* You can run `roscore` on your PC or OPi (if needed). Connect the PC and OPi to the robot dog via Wi-Fi or Ethernet. Use `rostopic list` to verify connection to the dog's ROS 1 network.
 
 ---
 
-### 5.1 网络配置
+### 5.1 Network Configuration
 
-在运行前，请确保板子与机器狗在同一网段，并配置了环境变量：
+Before running, ensure the board and the dog are on the same network segment and configure the environment variables:
 
 ```shell
-# 编辑 ~/.bashrc 或 ~/.zshrc
-export ROS_MASTER_URI=http://10.10.10.10:11311  # 机器狗 IP
-export ROS_IP=10.10.10.xxx                      # Orange Pi 的 IP
+# Edit ~/.bashrc or ~/.zshrc
+export ROS_MASTER_URI=[http://10.10.10.10:11311](http://10.10.10.10:11311)  # IP of the Robot Dog
+export ROS_IP=10.10.10.xxx                      # IP of the Orange Pi
+
 ```
 
-同时修改 `/etc/hosts` 添加机器狗主机名映射：
+Also, modify `/etc/hosts` to map the dog's hostname:
 
 ```shell
 sudo echo "10.10.10.10 sport" >> /etc/hosts
+
 ```
 
-### 5.2 自动化启动 (Tmux)
+### 5.2 Automated Start (Tmux)
 
-本仓库提供了 `start_dog.sh` 脚本，使用 `tmux` 一键启动。
+This repository provides a `start_dog.sh` script to launch everything using `tmux`.
 
-**注意**：在 openEuler Embedded 上使用 `tmux` 前，需确保已按照安装指南修复了 `libevent` 缺失和 `glibc-langpack-en` 语言包问题，否则 `tmux` 无法启动。
+**Note**: Before using `tmux` on openEuler Embedded, ensure you have fixed the `libevent` missing issue and `glibc-langpack-en` locale issue as per the installation guide, otherwise `tmux` will not start.
 
-1. **赋权**:
+1. **Grant Permissions**:
 
 ```bash
 chmod +x start_dog.sh
+
 ```
 
-2. **启动**:
+2. **Start**:
 
 ```bash
 ./start_dog.sh
 # or
 ./start_dog_split.sh
+
 ```
-脚本会自动启动 ROS 2 驱动节点和 `ros1_bridge`。
 
-3. **管理 Tmux**:  
-   * 进入会话查看日志: `tmux attach -t ledog`
-   * 后台挂起: 按下 `Ctrl+B`，松开后按 `d`。
-   * 关闭会话: `tmux kill-session -t ledog`
+The script will automatically launch the ROS 2 driver nodes and `ros1_bridge`.
 
-### **5.3 手动启动 (调试用)**
+3. **Manage Tmux**:
+* Attach to session to view logs: `tmux attach -t ledog`
+* Detach (background): Press `Ctrl+B`, release, then press `d`.
+* Kill session: `tmux kill-session -t ledog`
 
-**终端 A (ROS 2 驱动):**
+
+
+### 5.3 Manual Start (For Debugging)
+
+**Terminal A (ROS 2 Driver):**
 
 ```bash
 source /opt/ros/humble/setup.bash
 source ros2_ws/install/setup.bash
 ros2 launch joystick_alphadog_with_so101_servo start_real_dog_with_arm.launch.py
+
 ```
 
-**终端 B (Bridge):**
+**Terminal B (Bridge):**
 
 ```bash
 source /opt/ros/noetic/setup.bash
@@ -206,17 +221,19 @@ source /opt/ros/humble/setup.bash
 source ros2_ws/install/setup.bash
 
 ros2 run ros1_bridge dynamic_bridge --bridge-all-topics
+
 ```
 
-### **5.4 机械臂校准 (调试)**
+### 5.4 Arm Calibration (Debug)
 
-如果需要对 Follower 臂进行电机零位校准，请使用以下命令：
+If you need to calibrate the motor zero position for the Follower arm, use the following command:
 
 ```bash
 ros2 run so101_hw_interface so101_motor_bridge --ros-args -p calibrate:=True
+
 ```
 
+## 7. Acknowledgements
 
-## **7. 致谢**
+The `ros1_bridge` and its `bridge_mapping` solution used in this repository are based on the outstanding work of community developer **[Doug Smith](https://github.com/smith-doug)**.
 
-本仓库中使用的 `ros1_bridge` 及其 `bridge_mapping` 方案，基于社区开发者 [**Doug Smith**](https://github.com/smith-doug) 的杰出工作。
